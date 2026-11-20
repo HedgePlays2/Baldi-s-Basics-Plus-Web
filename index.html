@@ -54,6 +54,31 @@
   display: block;
 }
 </style>
+
+<style id="baldi-mobile-controls-style">
+  #baldi-touch-controls { display:none; position:fixed; inset:0; z-index:100000; pointer-events:none; font-family:Arial,sans-serif; touch-action:none; }
+  #baldi-touch-controls .touch-cluster, #baldi-touch-controls button, #baldi-touch-controls #baldi-look-pad { pointer-events:auto; }
+  #baldi-joystick { position:absolute; left:22px; bottom:28px; width:132px; height:132px; border-radius:50%; background:rgba(20,25,30,.30); border:2px solid rgba(255,255,255,.48); box-shadow:0 2px 12px #0005; touch-action:none; }
+  #baldi-joystick-thumb { position:absolute; left:39px; top:39px; width:50px; height:50px; border-radius:50%; background:rgba(235,242,235,.68); border:2px solid rgba(255,255,255,.8); box-sizing:border-box; }
+  #baldi-action-buttons { position:absolute; right:20px; bottom:25px; display:flex; align-items:flex-end; gap:12px; }
+  .baldi-touch-button { min-width:68px; min-height:68px; padding:8px; border:2px solid rgba(255,255,255,.62); border-radius:50%; color:white; background:rgba(30,35,40,.48); font-weight:800; font-size:13px; text-shadow:0 1px 3px #000; box-shadow:0 2px 10px #0005; touch-action:none; }
+  .baldi-touch-button:active, .baldi-touch-button.pressed { background:rgba(118,185,0,.72); transform:scale(.96); }
+  #baldi-run { min-width:62px; min-height:62px; }
+  #baldi-jump { min-width:76px; min-height:76px; }
+  #baldi-interact { min-width:62px; min-height:62px; }
+  #baldi-look-pad { position:absolute; left:36%; right:0; top:8%; bottom:34%; background:transparent; touch-action:none; }
+  #baldi-touch-toggle { position:absolute; top:12px; right:12px; min-height:34px; padding:6px 10px; border:1px solid #ffffff88; border-radius:7px; color:#fff; background:#151a18bb; font-size:12px; font-weight:700; pointer-events:auto; }
+  @media (pointer:coarse), (max-width: 760px) {
+    #baldi-touch-controls.enabled { display:block; }
+  }
+  @media (max-width: 420px) {
+    #baldi-joystick { width:112px; height:112px; left:12px; bottom:18px; }
+    #baldi-joystick-thumb { left:32px; top:32px; width:44px; height:44px; }
+    #baldi-action-buttons { right:10px; bottom:16px; gap:7px; }
+    .baldi-touch-button { min-width:58px; min-height:58px; font-size:11px; }
+    #baldi-jump { min-width:68px; min-height:68px; }
+  }
+</style>
 </head>
   <body>
         <div
@@ -205,7 +230,91 @@
         document.body.appendChild(script);
       })();
     </script>
-  <div id="sidebarad1">
+  
+<div id="baldi-touch-controls" aria-label="Mobile game controls">
+  <div id="baldi-look-pad" aria-label="Swipe here to look around"></div>
+  <div id="baldi-joystick" class="touch-cluster" aria-label="Movement joystick"><div id="baldi-joystick-thumb"></div></div>
+  <div id="baldi-action-buttons" class="touch-cluster">
+    <button id="baldi-run" class="baldi-touch-button" type="button">RUN</button>
+    <button id="baldi-interact" class="baldi-touch-button" type="button">USE</button>
+    <button id="baldi-jump" class="baldi-touch-button" type="button">JUMP</button>
+  </div>
+  <button id="baldi-touch-toggle" type="button">Hide Controls</button>
+</div>
+<script id="baldi-mobile-controls-script">
+(() => {
+  const controls = document.getElementById('baldi-touch-controls');
+  const canvas = document.getElementById('unity-canvas');
+  const joystick = document.getElementById('baldi-joystick');
+  const thumb = document.getElementById('baldi-joystick-thumb');
+  const lookPad = document.getElementById('baldi-look-pad');
+  if (!controls || !canvas || !joystick || !thumb || !lookPad) return;
+  const isTouchDevice = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  if (!isTouchDevice) return;
+  controls.classList.add('enabled');
+  const activeKeys = new Set();
+  const keyMap = { forward:'w', backward:'s', left:'a', right:'d', run:'Shift', jump:' ', use:'e' };
+  function keyEvent(key, down) {
+    const code = key === ' ' ? 'Space' : key.length === 1 ? 'Key' + key.toUpperCase() : key;
+    const event = new KeyboardEvent(down ? 'keydown' : 'keyup', { key, code, bubbles:true, cancelable:true });
+    window.dispatchEvent(event);
+    document.dispatchEvent(event);
+    canvas.dispatchEvent(event);
+  }
+  function setKey(name, down) {
+    const key = keyMap[name];
+    if (!key) return;
+    if (down && !activeKeys.has(key)) { activeKeys.add(key); keyEvent(key, true); }
+    if (!down && activeKeys.has(key)) { activeKeys.delete(key); keyEvent(key, false); }
+  }
+  function releaseMovement() { ['forward','backward','left','right'].forEach(k => setKey(k, false)); }
+  let joyPointer = null;
+  function updateJoystick(event) {
+    const rect = joystick.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let dx = event.clientX - cx, dy = event.clientY - cy;
+    const max = rect.width * .34, distance = Math.hypot(dx,dy);
+    if (distance > max) { dx = dx / distance * max; dy = dy / distance * max; }
+    thumb.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    setKey('left', dx < -max * .22); setKey('right', dx > max * .22);
+    setKey('forward', dy < -max * .22); setKey('backward', dy > max * .22);
+  }
+  joystick.addEventListener('pointerdown', e => { e.preventDefault(); joyPointer=e.pointerId; joystick.setPointerCapture(e.pointerId); updateJoystick(e); });
+  joystick.addEventListener('pointermove', e => { if (e.pointerId===joyPointer) { e.preventDefault(); updateJoystick(e); } });
+  function endJoystick(e) { if (e.pointerId!==joyPointer) return; joyPointer=null; releaseMovement(); thumb.style.transform='translate(0,0)'; }
+  joystick.addEventListener('pointerup', endJoystick); joystick.addEventListener('pointercancel', endJoystick);
+  function bindHold(id, name) {
+    const button=document.getElementById(id); if (!button) return;
+    button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); button.classList.add('pressed'); setKey(name,true); });
+    const end=e=>{ e.preventDefault(); button.classList.remove('pressed'); setKey(name,false); };
+    button.addEventListener('pointerup',end); button.addEventListener('pointercancel',end); button.addEventListener('lostpointercapture',end);
+  }
+  bindHold('baldi-run','run'); bindHold('baldi-jump','jump');
+  const useButton=document.getElementById('baldi-interact');
+  useButton.addEventListener('pointerdown', e => { e.preventDefault(); useButton.classList.add('pressed'); canvas.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,buttons:1})); });
+  const endUse=e=>{ e.preventDefault(); useButton.classList.remove('pressed'); canvas.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0,buttons:0})); };
+  useButton.addEventListener('pointerup',endUse); useButton.addEventListener('pointercancel',endUse);
+  let lookPointer=null, lastX=0, lastY=0;
+  lookPad.addEventListener('pointerdown', e=>{ e.preventDefault(); lookPointer=e.pointerId; lastX=e.clientX; lastY=e.clientY; lookPad.setPointerCapture(e.pointerId); });
+  lookPad.addEventListener('pointermove', e=>{
+    if (e.pointerId!==lookPointer) return;
+    e.preventDefault();
+    const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+    const move=new MouseEvent('mousemove',{bubbles:true,cancelable:true,clientX:e.clientX,clientY:e.clientY});
+    Object.defineProperties(move,{movementX:{value:dx},movementY:{value:dy}});
+    canvas.dispatchEvent(move);
+  });
+  const endLook=e=>{ if(e.pointerId===lookPointer) lookPointer=null; };
+  lookPad.addEventListener('pointerup',endLook); lookPad.addEventListener('pointercancel',endLook);
+  document.getElementById('baldi-touch-toggle').addEventListener('click',()=>{
+    const hidden=controls.classList.toggle('controls-hidden');
+    controls.querySelectorAll('.touch-cluster,#baldi-look-pad').forEach(el=>el.style.display=hidden?'none':'');
+    document.getElementById('baldi-touch-toggle').textContent=hidden?'Show Controls':'Hide Controls';
+  });
+  window.addEventListener('blur',()=>{ Array.from(activeKeys).forEach(k=>{activeKeys.delete(k);keyEvent(k,false);}); thumb.style.transform='translate(0,0)'; });
+})();
+</script>
+<div id="sidebarad1">
   <div class="sidebar-close" onclick="this.parentElement.style.display='none'">✕</div>
 </div>
 <div id="sidebarad2">
