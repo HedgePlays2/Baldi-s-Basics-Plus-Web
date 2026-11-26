@@ -68,9 +68,8 @@
   #baldi-interact { min-width:62px; min-height:62px; }
   #baldi-look-pad { position:absolute; left:36%; right:0; top:8%; bottom:34%; background:transparent; touch-action:none; }
   #baldi-touch-toggle { position:absolute; top:12px; right:12px; min-height:34px; padding:6px 10px; border:1px solid #ffffff88; border-radius:7px; color:#fff; background:#151a18bb; font-size:12px; font-weight:700; pointer-events:auto; }
-  @media (pointer:coarse), (max-width: 760px) {
-    #baldi-touch-controls.enabled { display:block; }
-  }
+  /* The script decides when controls are enabled, including ChromeOS. */
+  #baldi-touch-controls.enabled { display:block; }
   @media (max-width: 420px) {
     #baldi-joystick { width:112px; height:112px; left:12px; bottom:18px; }
     #baldi-joystick-thumb { left:32px; top:32px; width:44px; height:44px; }
@@ -249,7 +248,9 @@
   const thumb = document.getElementById('baldi-joystick-thumb');
   const lookPad = document.getElementById('baldi-look-pad');
   if (!controls || !canvas || !joystick || !thumb || !lookPad) return;
-  const isTouchDevice = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  // ChromeOS may report a fine pointer even on touchscreen Chromebooks.
+  const isTouchDevice = matchMedia('(pointer: coarse)').matches ||
+    /iPhone|iPad|iPod|Android|CrOS/i.test(navigator.userAgent);
   if (!isTouchDevice) return;
   controls.classList.add('enabled');
   const activeKeys = new Set();
